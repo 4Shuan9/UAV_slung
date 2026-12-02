@@ -19,6 +19,11 @@
   <build_depend>gz-sim8</build_depend>
   <build_depend>gz-sensors8</build_depend>
   <build_depend>gz-plugin2</build_depend>
+  <depend>gz-gui8</depend>
+  <depend>gz-rendering8</depend>
+  <depend>gz-transport13</depend>
+  <build_depend>qtbase5-dev</build_depend>
+  <build_depend>qtdeclarative5-dev</build_depend>
   <exec_depend>python3-numpy</exec_depend>
   <!-- Codex-generated dependency for reading the unchanged controller YAML profiles. -->
   <exec_depend>python3-yaml</exec_depend>

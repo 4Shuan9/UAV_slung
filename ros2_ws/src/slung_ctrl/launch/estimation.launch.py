@@ -10,6 +10,7 @@ from launch_ros.actions import Node
 
 def create_nodes(context):
     selected = LaunchConfiguration('estimator').perform(context)
+    selected = {'ekf2': 'ekf_2', 'ekf3': 'ekf_3'}.get(selected, selected)
     sim = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
     vision = LaunchConfiguration('vision_topic').perform(context)
     mode = LaunchConfiguration('input_time_mode').perform(context)
@@ -26,10 +27,10 @@ def create_nodes(context):
         Node(package='slung_ctrl', executable='swing_truth', parameters=[clock], output='screen'),
         Node(package='slung_ctrl', executable='swing_vision', parameters=[clock], output='screen'),
     ]
-    methods = ['eso', 'eso_delay', 'peso', 'ekf2', 'ekf3'] if selected == 'all' else ([] if selected == 'none' else [selected])
+    methods = ['eso', 'eso_delay', 'peso', 'ekf_2', 'ekf_3'] if selected == 'all' else ([] if selected == 'none' else [selected])
     for method in methods:
         params = [os.path.join(share, 'config', method + '.yaml'), clock]
-        if method in ['eso_delay', 'peso', 'ekf3']:
+        if method in ['eso_delay', 'peso', 'ekf_3']:
             params.append({'input_time_mode': mode})
         nodes.append(Node(package='slung_ctrl', executable='swing_' + method, parameters=params,
                           remappings=[('/uav/swing/vision/angle', vision)], output='screen'))
@@ -39,8 +40,8 @@ def create_nodes(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('estimator', default_value='all',
-                              choices=['eso_delay', 'peso', 'ekf3', 'eso', 'ekf2', 'all', 'none'],
-                              description='all starts eso, eso_delay, peso, ekf2 and ekf3 once each'),
+                              choices=['eso_delay', 'peso', 'ekf_3', 'eso', 'ekf_2', 'all', 'none', 'ekf2', 'ekf3'],
+                              description='all starts eso, eso_delay, peso, ekf_2 and ekf_3 once each'),
         DeclareLaunchArgument('use_sim_time', default_value='true', choices=['true', 'false']),
         DeclareLaunchArgument('vision_topic', default_value='/uav/swing/vision/angle'),
         DeclareLaunchArgument('input_time_mode', default_value='synchronized', choices=['synchronized', 'offset']),

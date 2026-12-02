@@ -24,8 +24,8 @@
           <options time_offset="0.0" value_offset="0.0" value_scale="57.296"/>
          </transform>
         </curve>
-        <curve color="#17becf" name="/uav/swing/ekf3/angle/vector/x">
-         <transform alias="/uav/swing/ekf3/angle/vector/x[Scale/Offset]" name="Scale/Offset">
+        <curve color="#17becf" name="/uav/swing/ekf_3/angle/vector/x">
+         <transform alias="/uav/swing/ekf_3/angle/vector/x[Scale/Offset]" name="Scale/Offset">
           <options time_offset="0.0" value_offset="0.0" value_scale="57.296"/>
          </transform>
         </curve>
@@ -50,8 +50,8 @@
           <options time_offset="0.0" value_offset="0.0" value_scale="57.296"/>
          </transform>
         </curve>
-        <curve color="#bcbd22" name="/uav/swing/ekf3/angle/vector/y">
-         <transform alias="/uav/swing/ekf3/angle/vector/y[Scale/Offset]" name="Scale/Offset">
+        <curve color="#bcbd22" name="/uav/swing/ekf_3/angle/vector/y">
+         <transform alias="/uav/swing/ekf_3/angle/vector/y[Scale/Offset]" name="Scale/Offset">
           <options time_offset="0.0" value_offset="0.0" value_scale="57.296"/>
          </transform>
         </curve>
@@ -97,7 +97,7 @@
    <max_array_size value="100"/>
    <boolean_strings_to_number value="true"/>
    <remove_suffix_from_strings value="true"/>
-   <selected_topics value="/uav/swing/ekf2/angle;/uav/swing/ekf3/angle;/uav/swing/eso/angle;/uav/swing/eso_delay/angle;/uav/swing/peso/angle;/uav/swing/truth/angle;/uav/swing/vision/angle"/>
+   <selected_topics value="/uav/swing/ekf_2/angle;/uav/swing/ekf_3/angle;/uav/swing/eso/angle;/uav/swing/eso_delay/angle;/uav/swing/peso/angle;/uav/swing/truth/angle;/uav/swing/vision/angle"/>
   </plugin>
   <plugin ID="UDP Server"/>
   <plugin ID="WebSocket Server"/>

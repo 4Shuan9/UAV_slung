@@ -307,9 +307,14 @@ def _build_runtime_actions(context, *args, **kwargs):
     # Codex-generated: load a scene-specific GUI config, including its window style.
     gui_config = source_world_file.parent / "gui.config"
     gui_args = ["--gui-config", str(gui_config)] if not headless and gui_config.is_file() else []
+    gui_env = dict(common_env)
+    inherited_gui_plugins = os.environ.get("GZ_GUI_PLUGIN_PATH", "")
+    gui_env["GZ_GUI_PLUGIN_PATH"] = os.pathsep.join(
+        p for p in (plugin_dir, inherited_gui_plugins) if p
+    )
     gazebo = ExecuteProcess(
         cmd=["gz", "sim", "-r"] + (["-s", "--headless-rendering"] if headless else []) + gui_args + [str(world_file)],
-        additional_env=common_env,
+        additional_env=gui_env,
         output="screen",
     )
 
@@ -353,6 +358,12 @@ def _build_runtime_actions(context, *args, **kwargs):
         TimerAction(period=1.0, actions=[gazebo]),
         TimerAction(period=3.0, actions=[px4]),
         TimerAction(period=5.0, actions=[vision]),
+        *([] if headless else [Node(
+            package="ros_gz_bridge", executable="parameter_bridge",
+            name="slung_trail_bridge",
+            arguments=["/uav/visualization/eight@std_msgs/msg/String]gz.msgs.StringMsg"],
+            output="screen",
+        )]),
     ]
 
 

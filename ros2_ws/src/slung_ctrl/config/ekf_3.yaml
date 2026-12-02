@@ -1,4 +1,4 @@
-swing_ekf3:
+swing_ekf_3:
   ros__parameters:
     g: 9.81
     l: 1.0

@@ -1,10 +1,10 @@
 // ==============================================================================
-// @File     : swing_ekf2.cpp
+// @File     : swing_ekf_2.cpp
 // @Author   : 4Shuan9
 // @Date     : 2026-07-31
 // @Brief    : 两状态非线性 EKF 基准：摆角、角速度；无扰动增广、无时间补偿。
 // Codex-modified with owner authorization, 2026-10-27: align comparable numerical
-// and noise settings with EKF3. Measurements act at receipt time; capture stamps
+// and noise settings with EKF_3. Measurements act at receipt time; capture stamps
 // are deliberately not used. No history buffer, replay or delay compensation.
 // ==============================================================================
 #include <rclcpp/rclcpp.hpp>
@@ -22,7 +22,7 @@ struct AxisState2 {
     Eigen::Matrix2d P = Eigen::Matrix2d::Identity();
 };
 
-// The theta/omega subsystem of EKF3, with no disturbance state or fixed damping.
+// The theta/omega subsystem of EKF_3, with no disturbance state or fixed damping.
 void predict_axis(AxisState2 &s, double a, double dt, double g, double l,
                   double q_omega, double max_step) {
     if (!std::isfinite(dt) || dt < 0 || !std::isfinite(a)) {
@@ -67,7 +67,7 @@ bool correct_axis(AxisState2 &s, double y, double R, double threshold) {
     Eigen::Matrix2d M = Eigen::Matrix2d::Identity();
     M.col(0) -= K;
     s.x += K * residual;
-    s.P = M * s.P * M.transpose() + R * K * K.transpose();  // Joseph form, as EKF3
+    s.P = M * s.P * M.transpose() + R * K * K.transpose();  // Joseph form, as EKF_3
     s.P = (0.5 * (s.P + s.P.transpose())).eval();
     return true;
 }
@@ -75,7 +75,7 @@ bool correct_axis(AxisState2 &s, double y, double R, double threshold) {
 
 class SwingAngleEKF : public rclcpp::Node {
 public:
-    SwingAngleEKF() : Node("swing_ekf2") {
+    SwingAngleEKF() : Node("swing_ekf_2") {
         g_ = declare_parameter("g", 9.81);
         l_ = declare_parameter("l", 1.0);
         q_omega_ = declare_parameter("q_omega", 0.01);
@@ -101,8 +101,8 @@ public:
             std::bind(&SwingAngleEKF::accel_callback, this, std::placeholders::_1));
         sub_vision_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(vision_topic, 20,
             std::bind(&SwingAngleEKF::vision_callback, this, std::placeholders::_1));
-        pub_angle_ = create_publisher<geometry_msgs::msg::Vector3Stamped>("/uav/swing/ekf2/angle", 10);
-        pub_rate_ = create_publisher<geometry_msgs::msg::Vector3Stamped>("/uav/swing/ekf2/rate", 10);
+        pub_angle_ = create_publisher<geometry_msgs::msg::Vector3Stamped>("/uav/swing/ekf_2/angle", 10);
+        pub_rate_ = create_publisher<geometry_msgs::msg::Vector3Stamped>("/uav/swing/ekf_2/rate", 10);
         timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / publish_hz),
             std::bind(&SwingAngleEKF::publish_estimate, this));
         param_guard_ = add_on_set_parameters_callback([](const std::vector<rclcpp::Parameter> &) {
@@ -129,7 +129,7 @@ private:
         last_clock_ = t;
         return true;
     }
-    // Codex-generated: availability guard uses receipt time only. EKF2 still
+    // Codex-generated: availability guard uses receipt time only. EKF_2 still
     // applies valid observations at receipt without alignment or compensation.
     // Limits match the existing PESO baseline, not new estimator gains.
     void expire_inputs(double t) {
@@ -176,7 +176,7 @@ private:
             }
             advance(t);
             for (int i = 0; i < 2; ++i) {
-                // Same nominal timestamp-jitter variance as EKF3; does not remove latency.
+                // Same nominal timestamp-jitter variance as EKF_3; does not remove latency.
                 const double rate = axis_[i].x(1);
                 const double R = vision_std_ * vision_std_ + rate * rate * time_std_ * time_std_;
                 correct_axis(axis_[i], measurement[i], R, nis_threshold_);
@@ -221,7 +221,7 @@ int main(int argc, char *argv[]) {
     rclcpp::init(argc, argv);
     try { rclcpp::spin(std::make_shared<SwingAngleEKF>()); }
     catch (const std::exception &e) {
-        RCLCPP_FATAL(rclcpp::get_logger("swing_ekf2"), "%s", e.what());
+        RCLCPP_FATAL(rclcpp::get_logger("swing_ekf_2"), "%s", e.what());
         rclcpp::shutdown();
         return 1;
     }

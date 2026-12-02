@@ -1,0 +1,6 @@
+<!-- Codex-generated Gazebo GUI resource. -->
+<RCC>
+  <qresource prefix="/SlungTrail">
+    <file>SlungTrail.qml</file>
+  </qresource>
+</RCC>

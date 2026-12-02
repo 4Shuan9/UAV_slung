@@ -25,9 +25,8 @@
 #include <px4_msgs/msg/vehicle_local_position.hpp>
 #include <geometry_msgs/msg/point.hpp>
 #include <std_msgs/msg/float32.hpp>
-#include <std_msgs/msg/bool.hpp>
 #include "slung_ctrl/msg/swing_adrc_state.hpp"
-#include "slung_ctrl/ekf3.hpp"
+#include "slung_ctrl/ekf_3.hpp"
 
 #include <cmath>
 #include <mutex>
@@ -112,15 +111,6 @@ public:
             "/fmu/in/trajectory_setpoint", 10);
         pub_cmd = this->create_publisher<px4_msgs::msg::VehicleCommand>(
             "/fmu/in/vehicle_command", 10);
-
-        // ----------------------------------------------------------------------
-        // Experiment-state publisher
-        // ----------------------------------------------------------------------
-        // Explicit controller-state flag for experiments/evaluation.
-        // false during INIT/TAKEOFF, true only after the configured takeoff
-        // height has been reached and the anti-swing CONTROL state is active.
-        pub_control_active = this->create_publisher<std_msgs::msg::Bool>(
-            "/uav/control/active", 10);
 
         // ----------------------------------------------------------------------
         // Synchronized LESO state subscription
@@ -233,8 +223,6 @@ private:
     rclcpp::Publisher<px4_msgs::msg::OffboardControlMode>::SharedPtr pub_offboard_mode;
     rclcpp::Publisher<px4_msgs::msg::TrajectorySetpoint>::SharedPtr pub_trajectory;
     rclcpp::Publisher<px4_msgs::msg::VehicleCommand>::SharedPtr pub_cmd;
-
-    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr pub_control_active;
 
     rclcpp::Subscription<slung_ctrl::msg::SwingADRCState>::SharedPtr sub_adrc_state;
     rclcpp::Subscription<px4_msgs::msg::VehicleOdometry>::SharedPtr sub_odom;
@@ -360,12 +348,6 @@ private:
     }
 
     void control_loop() {
-        // Publish the real state-machine status every control tick.  This lets
-        // evaluation nodes ignore ground/takeoff data automatically.
-        std_msgs::msg::Bool active_msg;
-        active_msg.data = (state_ == FlightState::CONTROL);
-        pub_control_active->publish(active_msg);
-
         if (!odom_received || !heading_initialized) {
             return;
         }

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import threading
 import textwrap
+import uuid
 from pathlib import Path
 import yaml
 import rclpy
@@ -31,8 +32,62 @@ from slung_ctrl.msg import SwingADRCState
 from offboard_reference import Reference, SmoothReference, AngleStopReference, reference_kinematics, plan_bridge, smoother, norm, valid_point, minimum_height, admissible_height, at_home, AngleReference, reference_offset, measured_tracking_command
 
 
+# PX4's operator-facing mode names, as shown in QGroundControl.
+PX4_MODE_LABELS = {
+    VehicleStatus.NAVIGATION_STATE_MANUAL: 'Manual',
+    VehicleStatus.NAVIGATION_STATE_ALTCTL: 'Altitude',
+    VehicleStatus.NAVIGATION_STATE_POSCTL: 'Position',
+    VehicleStatus.NAVIGATION_STATE_AUTO_MISSION: 'Mission',
+    VehicleStatus.NAVIGATION_STATE_AUTO_LOITER: 'Hold',
+    VehicleStatus.NAVIGATION_STATE_AUTO_RTL: 'Return',
+    VehicleStatus.NAVIGATION_STATE_POSITION_SLOW: 'Position Slow',
+    VehicleStatus.NAVIGATION_STATE_ACRO: 'Acro',
+    VehicleStatus.NAVIGATION_STATE_DESCEND: 'Descend',
+    VehicleStatus.NAVIGATION_STATE_TERMINATION: 'Termination',
+    VehicleStatus.NAVIGATION_STATE_OFFBOARD: 'Offboard',
+    VehicleStatus.NAVIGATION_STATE_STAB: 'Stabilized',
+    VehicleStatus.NAVIGATION_STATE_AUTO_TAKEOFF: 'Takeoff',
+    VehicleStatus.NAVIGATION_STATE_AUTO_LAND: 'Land',
+    VehicleStatus.NAVIGATION_STATE_AUTO_FOLLOW_TARGET: 'Follow Target',
+    VehicleStatus.NAVIGATION_STATE_AUTO_PRECLAND: 'Precision Landing',
+    VehicleStatus.NAVIGATION_STATE_ORBIT: 'Orbit',
+    VehicleStatus.NAVIGATION_STATE_AUTO_VTOL_TAKEOFF: 'VTOL Takeoff',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL1: 'External 1',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL2: 'External 2',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL3: 'External 3',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL4: 'External 4',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL5: 'External 5',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL6: 'External 6',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL7: 'External 7',
+    VehicleStatus.NAVIGATION_STATE_EXTERNAL8: 'External 8',
+}
+
+
+def observer_name(name):
+    name = name.lower()
+    return {'ekf2': 'ekf_2', 'ekf3': 'ekf_3'}.get(name, name)
+
+
+def algorithm_label(name):
+    return 'ESO_delay' if name == 'eso_delay' else name.upper()
+
+
+def console_row(label, value):
+    return f'  {label:<20} {value}'
+
+
+def highlight_status(line):
+    # Apply color after wrapping so escape sequences do not affect alignment.
+    label, value = line[:23], line[23:]
+    status, sep, detail = value.partition(' ')
+    color = {'Ready': 32, 'Waiting': 33, 'Locked': 33}.get(status)
+    if color is None:
+        return line
+    return f'{label}\x1b[{color}m{status}\x1b[0m{sep}{detail}'
+
+
 class Offboard(Node):
-    METHODS=('eso','eso_delay','peso','ekf2','ekf3')
+    METHODS=('eso','eso_delay','peso','ekf_2','ekf_3')
     P='/uav/offboard/backend/'
     def __init__(self):
         super().__init__('slung_offboard')
@@ -45,7 +100,7 @@ class Offboard(Node):
                       cable_length=1.,payload_radius=.045,suspension_offset_bound=.24,
                       minimum_payload_clearance=.10,angle_reference_speed_limit=6.2,command_fifo='')
         self.cfg={k:self.declare_parameter(k,v).value for k,v in defaults.items()}
-        self.estimator=self.cfg['default_estimator'];self.controller=self.cfg['default_controller']
+        self.estimator=observer_name(self.cfg['default_estimator']);self.controller=self.cfg['default_controller']
         self.validate_selection(self.estimator,self.controller)
         if self.cfg['startup_mode'] not in ('idle','takeoff'):raise ValueError('startup_mode must be idle or takeoff')
         if self.cfg['after_takeoff_task'] not in ('hold','eight','square'):raise ValueError('Invalid after_takeoff_task')
@@ -101,6 +156,11 @@ class Offboard(Node):
         self.pub_plot_yaw=self.create_publisher(Float32,'/uav/reference/yaw',10)
         self.pub_active=self.create_publisher(Bool,'/uav/control/active',10)
         self.pub_status=self.create_publisher(String,'/uav/offboard/status',10)
+        self.trail_preview = None
+        self.pub_trail_preview = (
+            self.create_publisher(String, '/uav/visualization/eight', 1)
+            if self.get_parameter('use_sim_time').value else None
+        )
         self.create_subscription(VehicleOdometry,'/fmu/out/vehicle_odometry',self.on_odom,qos_profile_sensor_data)
         self.create_subscription(VehicleLocalPosition,'/fmu/out/vehicle_local_position',self.on_local,qos_profile_sensor_data)
         for topic in ('/fmu/out/vehicle_status_v1','/fmu/out/vehicle_status'):
@@ -110,7 +170,7 @@ class Offboard(Node):
         self.create_subscription(VehicleCommand,self.P+'vehicle_command',self.on_backend_command,10)
         self.create_subscription(String,'/uav/offboard/command',lambda m:self.command_queue.put(m.data),10)
         for m in self.METHODS:
-            if m!='ekf2':
+            if m!='ekf_2':
                 self.create_subscription(SwingADRCState,f'/uav/swing/{m}/state',lambda v,m=m:self.record_source(m,'state',v),10)
             for field in ('angle','rate'):
                 self.create_subscription(Vector3Stamped,f'/uav/swing/{m}/{field}',lambda v,m=m,f=field:self.record_source(m,f,v),10)
@@ -131,117 +191,134 @@ class Offboard(Node):
     def vel(self):
         if self.odom is None:return (0.,0.,0.)
         return (float(self.odom.velocity[0]),float(self.odom.velocity[1]),-float(self.odom.velocity[2]))
-    def profile_name(self):return 'control_pd' if self.controller=='pd' else ('control_ekf' if self.estimator=='ekf3' else 'control_eso')
+    def profile_name(self):return 'control_pd' if self.controller=='pd' else ('control_ekf' if self.estimator=='ekf_3' else 'control_eso')
     @staticmethod
     def validate_selection(estimator,controller):
         if estimator not in Offboard.METHODS or controller not in ('adrc','pd'):raise ValueError('Unknown estimator/controller')
-        if controller=='adrc' and estimator=='ekf2':raise ValueError('EKF2 supports PD only; select controller pd first, at home')
+        if controller=='adrc' and estimator=='ekf_2':raise ValueError('EKF_2 supports PD only; select controller PD first, at home')
     def parameter_guard(self,params):
         from rcl_interfaces.msg import SetParametersResult
         return SetParametersResult(successful=False,reason='Edit offboard.yaml before restart; use guarded terminal commands to switch source/controller')
     def prompt(self):
-        return f'[SLUNG:{self.phase} | {self.estimator}+{self.controller}] > '
+        return f'[SLUNG:{self.phase.capitalize()} | {algorithm_label(self.estimator)} + {algorithm_label(self.controller)}] > '
     def say(self,text):
         print('\n'+text+'\n'+self.prompt(),end='',flush=True)
-    def panel(self,title,lines):
-        width=74
-        border='+'+'-'*(width+2)+'+'
-        rendered=[border,'| '+title.center(width)+' |',border]
-        for line in lines:
-            for part in textwrap.wrap(str(line),width=width,replace_whitespace=False) or ['']:
-                rendered.append('| '+part.ljust(width)+' |')
-        rendered.append(border)
-        self.say('\n'.join(rendered))
+    def panel(self, title, *sections, color_status=False):
+        width = 64
+        lines = [f' {title} '.center(width, '=')]
+        for index, section in enumerate(sections):
+            if index:
+                lines.append('-' * width)
+            for line in section:
+                lines.extend(textwrap.wrap(
+                    line, width=width, replace_whitespace=False, subsequent_indent=' ' * 23,
+                ) or [''])
+        lines.append('=' * width)
+        if (color_status and not os.getenv('NO_COLOR') and os.getenv('TERM') != 'dumb'
+                and (sys.stdout.isatty() or os.getenv('SLUNG_CONSOLE_COLOR') == '1')):
+            lines = [highlight_status(line) for line in lines]
+        self.say('\n'.join(lines) + '\n')
+
     def show_menu(self, detailed=False):
-        loop_default='continuous' if self.cfg['eight_loops']==0 else str(self.cfg['eight_loops'])+' loops'
-        startup=('Waiting for commands; startup does not arm the vehicle.' if self.cfg['startup_mode']=='idle'
-                 else 'Configured auto-start: TAKEOFF after required inputs are ready.')
+        flight = [
+            console_row('takeoff / land', f'Take off to {self.height:g} m / land'),
+            console_row('hold / home', 'Hold here / return above home'),
+            console_row('pause / resume', 'Pause / continue a saved trajectory'),
+        ]
+        trajectories = [
+            console_row('eight [loops]', 'Figure-eight (0 = continuous)'),
+            console_row('square', 'Rhombus trajectory'),
+            console_row('setpoint N E U', 'Move relative to home (m)'),
+        ]
+        inspect = [
+            console_row('status / params', 'Flight status / read-only settings'),
+            console_row('help / quit', 'All commands / exit'),
+        ]
         if not detailed:
-            self.panel('UAV_slung | INTERACTIVE OFFBOARD',[
-                f'{self.phase}    Observer: {self.estimator}    Controller: {self.controller.upper()}',
-                'Coordinates: home-relative NORTH / EAST / UP [m].',
-                '',
-                f'takeoff / land       Take off to {self.height:g} m / land',
-                f'hold / home          Stop here / clear work and return at {self.height:g} m',
-                'eight [loops]        Figure-eight (default: '+loop_default+')',
-                'square               Rhombus trajectory',
-                'sine                 +/-30 deg sine, 0.45 Hz; continuous',
-                'maneuver             20 deg hold for 1.5 s; then return',
-                'setpoint N E U       Move to a 3-D target',
-                'pause / resume       Smooth stop / continue saved work',
-                'control off          Disable anti-swing only after stopping',
-                'reset                Clear work, hold here, anti-swing ON',
-                'estimator NAME       eso | eso_delay | peso | ekf2 | ekf3',
-                'controller NAME      adrc | pd (EKF2: PD only)',
-                'Angles: HOME start, fixed yaw; pause cancels, no resume.',
-                'status / params / help / quit',
-                '',
-                f'Switch at HOME only: {self.height:g} m, low speed, stable {self.cfg["home_stable_sec"]:g} s.',
-                f'Minimum UP: {self.required_z:.2f} m. '+('Startup: IDLE (no auto-arm).' if self.cfg['startup_mode']=='idle' else 'Auto-start: TAKEOFF.')])
+            trajectories.append(console_row('sine / maneuver', 'Swing-angle reference tasks'))
+            if self.cfg['startup_mode'] == 'takeoff':
+                inspect.append('  Auto-start enabled. Waiting for feedback.')
+            self.panel('SLUNG COMMANDS', flight, trajectories, inspect)
             return
-        self.panel('UAV_slung | INTERACTIVE OFFBOARD',[
-            f'State: {self.phase}    Observer: {self.estimator}    Controller: {self.controller.upper()}',
-            'Coordinates: home-relative NORTH / EAST / UP [m]; positive Z is UP.',
-            '',
-            'FLIGHT       takeoff              Take off to '+f'{self.height:g} m',
-            '             hold                 Anti-swing hold at current position',
-            '             home                 Return above takeoff home at '+f'{self.height:g} m',
-            '             land                 Land and wait for disarming',
-            '',
-            'TRAJECTORY   eight [loops]        Default: '+loop_default+'; 0 = continuous',
-            '             square               Run the original rhombus trajectory',
-            '             sine                 +/-30 deg sine, 0.45 Hz; continuous',
-            '             maneuver             20 deg hold for 1.5 s; then return',
-            '             setpoint N E U       Move to a 3-D coordinate [m]',
-            '',
-            'MISSION      pause / resume       Smooth stop / continue saved work',
-            '             control off          Disable anti-swing only when stopped',
-            '             reset                Clear work; hold here with anti-swing',
-            'SELECTION    estimator NAME       eso | eso_delay | peso | ekf2 | ekf3',
-            '             controller NAME      adrc | pd (EKF2 requires PD)',
-            'INSPECT      status | params | help',
-            'EXIT         quit                 Exit after landing or PX4 Hold',
-            '',
-            'Switch only at HOME: '+f'{self.height:g} m, low speed, stable for {self.cfg["home_stable_sec"]:g} s.',
-            f'Setpoint minimum UP: {self.required_z:.2f} m (configured payload clearance).',
-            'Angles: HOME start, fixed yaw; pause cancels, no resume.',
-            f'Angle reference speed <= {self.cfg["angle_reference_speed_limit"]:g} m/s (simulation).',
-            'Quick flow: takeoff -> eight / sine / maneuver -> home -> land',
-            startup])
+
+        flight.append(console_row('reset', 'Clear task and hold with anti-swing'))
+        trajectories.extend([
+            console_row('sine', '30 deg amplitude at 0.45 Hz'),
+            console_row('maneuver', 'Hold 20 deg for 1.5 s, then return'),
+            '  Angle tasks start at stable home. Pause cancels them.',
+        ])
+        estimators = ' | '.join(map(algorithm_label, self.METHODS))
+        settings = [
+            console_row('estimator NAME', estimators),
+            console_row('controller NAME', 'ADRC | PD (EKF_2 requires PD)'),
+            console_row('control off', 'Disable anti-swing when stopped'),
+            '  Switch observer/controller at stable home.',
+        ]
+        inspect[-1] = console_row('quit', 'Exit after landing or PX4 Hold')
+        self.panel('SLUNG HELP', flight, trajectories, settings, inspect)
+
     def show_status(self):
-        state=self.publish_status()
-        nav='WAITING'
+        state = self.publish_status()
+        nav = 'Waiting'
         if self.vehicle is not None:
-            nav=next((name.replace('NAVIGATION_STATE_','') for name in dir(VehicleStatus)
-                      if name.startswith('NAVIGATION_STATE_') and getattr(VehicleStatus,name)==self.vehicle.nav_state),
-                     str(self.vehicle.nav_state))
-        fmt=lambda values:'['+', '.join(f'{x:+.3f}' for x in values)+']'
-        pose=fmt(self.pos())+' m' if self.home is not None else 'Home not captured; run takeoff first'
-        goal=fmt(self.ref)+' m' if self.home is not None else 'Not active'
-        lines=[f'Phase / task    : {self.phase} / {self.task}',
-               f'PX4 mode        : {nav}    Armed: {"YES" if self.armed() else "NO"}',
-               'PX4 feedback    : '+('READY' if self.ready() else 'WAITING / STALE'),
-               f'Observer        : {self.estimator}    Controller: {self.controller.upper()}',
-               'Anti-swing      : '+('ON' if self.antiswing_enabled else 'OFF - position-only mode'),
-               'Trajectory      : '+('PAUSED' if self.trajectory_paused else (self.task.upper() if self.phase=='FLIGHT' else self.phase)),
-               f'Controller file : {self.profile_name()}.yaml',
-               f'Acceleration cap: {self.acceleration_limit():g} m/s2 per horizontal axis',
-               'Swing feedback  : '+('READY' if self.source_ready() else 'WAITING / STALE'),
-               '', 'Position N/E/U  : '+pose, 'Target N/E/U    : '+goal,
-               'Velocity N/E/U  : '+fmt(self.vel())+' m/s']
-        if isinstance(self.motion,SmoothReference):lines.append(f'Smooth transition: {max(0.,self.motion.duration-self.motion.elapsed):.1f} s remaining')
-        if self.local is not None:lines.append(f'Heading         : {math.degrees(self.local.heading):+.1f} deg (North=0, East=90)')
-        data=self.sources[self.estimator]
-        angle=data['angle'];rate=data['rate'];estimate=data['state']
-        if angle is not None:lines.append('Swing East/North: '+f'{math.degrees(angle.vector.x):+.3f} / {math.degrees(angle.vector.y):+.3f} deg')
-        if rate is not None:lines.append('Rate East/North : '+f'{math.degrees(rate.vector.x):+.3f} / {math.degrees(rate.vector.y):+.3f} deg/s')
-        if estimate is not None:lines.append('Disturbance E/N : '+f'{estimate.disturbance_east_rad_s2:+.4f} / {estimate.disturbance_north_rad_s2:+.4f} rad/s^2')
-        lines.extend(['', 'Selection gate  : '+('ALLOWED - stable at home' if state['switch_allowed'] else 'LOCKED - return home and wait for stable hover'),
-                      f'Home condition  : position <= {self.cfg["home_position_tolerance"]:g} m; speed <= {self.cfg["home_speed_tolerance"]:g} m/s',
-                      f'Minimum UP      : {self.required_z:.2f} m',
-                      'Control off gate: '+('ALLOWED' if self.can_disable_antiswing() else 'LOCKED - stop and settle first'),
-                      'Last command    : '+(self.last_cmd or '(none)')])
-        self.panel('UAV_slung | FLIGHT STATUS',lines)
+            nav_state = self.vehicle.nav_state
+            nav = PX4_MODE_LABELS.get(nav_state, f'Mode {nav_state}')
+            nav += ' / Armed' if state['armed'] else ' / Disarmed'
+
+        task = 'Paused' if self.trajectory_paused else self.task.capitalize()
+        if state['transition_remaining_s'] > 0:
+            task += f" ({state['transition_remaining_s']:.1f} s remaining)"
+        feedback = [
+            console_row('Task', task),
+            console_row('PX4 mode', nav),
+            console_row('PX4 feedback', 'Ready' if state['ready'] else 'Waiting / stale'),
+            console_row('Swing feedback', 'Ready' if state['source_ready'] else 'Waiting / stale'),
+        ]
+        if not state['home_captured']:
+            feedback.append(console_row('Takeoff reference', 'Not captured'))
+        control = [
+            console_row('Anti-swing', 'On' if self.antiswing_enabled else 'Off (position hold)'),
+            console_row('Controller profile',
+                        f"{state['profile']}.yaml / {state['acceleration_limit_m_s2']:g} m/s^2 cap"),
+        ]
+        if state['armed'] and self.phase in ('FLIGHT', 'PAUSED'):
+            switch = 'Ready' if state['switch_allowed'] else 'Locked (return home and settle)'
+            control.append(console_row('Switch setup', switch))
+        if state['control_off_allowed'] or self.phase == 'FLIGHT':
+            control_off = 'Ready' if state['control_off_allowed'] else 'Locked (stop and settle)'
+            control.append(console_row('Control off', control_off))
+
+        sections = [feedback, control]
+        def vector_text(values, unit):
+            return ' / '.join(f'{value:+.2f}' for value in values) + f' {unit}'
+
+        if state['ready'] and state['home_captured']:
+            sections.append([
+                console_row('Position N/E/U', vector_text(state['position_neu'], 'm')),
+                console_row('Target N/E/U', vector_text(state['reference_neu'], 'm')),
+                console_row('Velocity N/E/U', vector_text(state['velocity_neu'], 'm/s')),
+                console_row('Heading', f'{math.degrees(self.local.heading):+.1f} deg'),
+            ])
+        if state['source_ready']:
+            source = self.sources[self.estimator]
+            swing = []
+            if self.controller == 'adrc':
+                estimate = source['state']
+                angle = (estimate.theta_east_rad, estimate.theta_north_rad)
+                rate = (estimate.rate_east_rad_s, estimate.rate_north_rad_s)
+                swing.append(console_row('Disturbance E/N', vector_text(
+                    (estimate.disturbance_east_rad_s2, estimate.disturbance_north_rad_s2), 'rad/s^2',
+                )))
+            else:
+                angle = (source['angle'].vector.x, source['angle'].vector.y)
+                rate = (source['rate'].vector.x, source['rate'].vector.y)
+            sections.append([
+                console_row('Swing E/N', vector_text(map(math.degrees, angle), 'deg')),
+                console_row('Swing rate E/N', vector_text(map(math.degrees, rate), 'deg/s')),
+                *swing,
+            ])
+        self.panel('SLUNG STATUS', *sections, color_status=True)
+
     def record_source(self,m,f,msg):self.sources[m][f]=msg
     def source_present(self):
         fields=('state',) if self.controller=='adrc' else ('angle','rate')
@@ -286,7 +363,7 @@ class Offboard(Node):
         self.trajectory_paused=False
         self.home_since=None;self.offboard_seen=False;self.control_ready=False
         self.ref=(0.,0.,self.height)
-        self.say('PX4 confirms disarmed. '+('Landing complete.' if landed else 'Flight task cleared; terminal is IDLE.'))
+        self.say('PX4 confirms disarmed. '+('Landing complete.' if landed else 'Flight task cleared; terminal is idle.'))
     def on_status(self,msg):
         was_armed=self.armed()
         self.vehicle=msg;self.status_time=self.now_s()
@@ -393,7 +470,7 @@ class Offboard(Node):
         cmd=[str(Path(get_package_prefix('slung_ctrl'))/'lib/slung_ctrl'/exe),'--ros-args','--params-file',str(self.share/'config'/(self.profile_name()+'.yaml')),
              '-p','use_sim_time:='+str(bool(self.get_parameter('use_sim_time').value)).lower()]
         cmd+=['-p','max_comp_acc:='+str(max(float(self.profiles[self.profile_name()]['max_comp_acc']),self.angle_acceleration))]
-        for a,b in [('/fmu/in/trajectory_setpoint',self.P+'trajectory_setpoint'),('/fmu/in/offboard_control_mode',self.P+'offboard_control_mode'),('/fmu/in/vehicle_command',self.P+'vehicle_command'),('/fmu/out/vehicle_odometry',self.P+'odometry'),('/fmu/out/vehicle_local_position',self.P+'local_position'),('/uav/reference/position',self.P+'reference_position'),('/uav/reference/yaw',self.P+'reference_yaw'),('/uav/control/active',self.P+'active')]:cmd+=['-r',a+':='+b]
+        for a,b in [('/fmu/in/trajectory_setpoint',self.P+'trajectory_setpoint'),('/fmu/in/offboard_control_mode',self.P+'offboard_control_mode'),('/fmu/in/vehicle_command',self.P+'vehicle_command'),('/fmu/out/vehicle_odometry',self.P+'odometry'),('/fmu/out/vehicle_local_position',self.P+'local_position'),('/uav/reference/position',self.P+'reference_position'),('/uav/reference/yaw',self.P+'reference_yaw')]:cmd+=['-r',a+':='+b]
         if self.controller=='adrc':cmd+=['-p','state_topic:=/uav/swing/'+self.estimator+'/state']
         else:
             for f in ('angle','rate'):cmd+=['-r',f'/uav/swing/peso/{f}:=/uav/swing/{self.estimator}/{f}']
@@ -424,21 +501,51 @@ class Offboard(Node):
                  progress_s=float(self.work_motion().elapsed) if self.work_motion() else None,
                  takeoff_point_neu=self.takeoff_point,transition_remaining_s=max(0.,self.motion.duration-self.motion.elapsed) if isinstance(self.motion,SmoothReference) else 0.)
         self.pub_status.publish(String(data=json.dumps(out,allow_nan=False)))
+        self.publish_trail_preview()
         return out
+
+    def prepare_trail_preview(self, motion):
+        if self.pub_trail_preview is None or not all(
+            math.isfinite(value) and value > 0 for value in (motion.omega, motion.scale)
+        ):
+            return
+        period = math.tau / motion.omega
+        if not math.isfinite(period):
+            return
+        preview = copy.copy(motion)
+        preview.t0, preview.ramp, preview.loops = 0.0, 0.0, 0
+        segments = 128
+        points = [preview.sample((i / segments) * period)[0] for i in range(segments + 1)]
+        if not all(valid_point(point) for point in points):
+            return
+        self.trail_preview = dict(
+            id=uuid.uuid4().hex, points=points,
+        )
+        self.publish_trail_preview()
+
+    def publish_trail_preview(self):
+        if self.trail_preview is None or self.home is None or not self.odom:
+            return
+        position = self.pos()
+        if not valid_point(position) or self.pub_trail_preview.get_subscription_count() == 0:
+            return
+        active = self.phase == 'FLIGHT' and isinstance(self.motion, Reference) and self.motion.kind == 'eight'
+        self.pub_trail_preview.publish(String(data=json.dumps({
+            **self.trail_preview, 'active': active, 'stamp': self.now_s(),
+            'pose_time': self.odom_time, 'vehicle_neu': position,
+        }, separators=(',', ':'), allow_nan=False)))
     def show_params(self):
         def value(v):
             if isinstance(v,bool):return 'ON' if v else 'OFF'
             return f'{v:g}' if isinstance(v,(float,int)) else str(v)
-        lines=[]
+        sections=[]
         for title,items in [('OPERATION - offboard.yaml',{k:v for k,v in self.cfg.items() if k!='command_fifo'}),
                             ('CONTROLLER - '+self.profile_name()+'.yaml',self.profiles[self.profile_name()]),
                             ('FIGURE-EIGHT - eight.yaml',self.profiles['eight']),
                             ('RHOMBUS - square.yaml',self.profiles['square']),
                             ('ANGLE TASKS - feedback.yaml (active only in angular work)',self.angle_feedback)]:
-            if lines:lines.append('')
-            lines.append(title)
-            lines.extend(f'  {k:<30} : {value(v)}' for k,v in items.items())
-        self.panel('UAV_slung | PARAMETERS (READ ONLY)',lines)
+            sections.append([title, *(f'  {k:<30} : {value(v)}' for k,v in items.items())])
+        self.panel('SLUNG PARAMETERS (READ ONLY)', *sections)
     def require_flight(self):
         if self.phase!='FLIGHT' or not self.ready():raise ValueError('Requires active Offboard flight; takeoff or resume first')
     def handle_command(self,line):
@@ -457,10 +564,12 @@ class Offboard(Node):
             self.say('Anti-swing OFF. Position hold remains active; work/resume/reset/home will enable anti-swing automatically.');return
         if cmd in ('estimator','controller'):
             if len(args)!=1:raise ValueError('Usage: '+cmd+' NAME')
+            name=observer_name(args[0]) if cmd=='estimator' else args[0].lower()
+            self.last_cmd=f'{cmd} {algorithm_label(name)}'
             if not self.can_switch():raise ValueError('Switch refused: finish/pause trajectory with hold, command home, and wait for stable home at 8 m')
-            e=args[0] if cmd=='estimator' else self.estimator;c=args[0] if cmd=='controller' else self.controller
+            e=name if cmd=='estimator' else self.estimator;c=name if cmd=='controller' else self.controller
             self.validate_selection(e,c)
-            if not self.source_ready(e,c):raise ValueError('Selected feedback is missing or stale; run estimation estimator:=all')
+            if not self.source_ready(e,c):raise ValueError('Selected feedback is missing or stale; start estimation.launch.py')
             if (e,c)==(self.estimator,self.controller):self.say('Already selected.');return
             self.estimator=e;self.controller=c;self.height=float(self.profiles[self.profile_name()]['takeoff_height'])
             self.motion=None;self.clear_paused_trajectory();self.saved_ref=(0.,0.,self.height);self.ref=self.saved_ref
@@ -470,10 +579,10 @@ class Offboard(Node):
             return
         if args and cmd not in ('setpoint','eight'):raise ValueError(cmd+' takes no arguments')
         if cmd=='takeoff':
-            if self.phase!='IDLE' or not self.ready() or self.armed():raise ValueError('Takeoff requires IDLE, fresh PX4 feedback and a disarmed vehicle')
+            if self.phase!='IDLE' or not self.ready() or self.armed():raise ValueError('Takeoff requires idle mode, fresh PX4 feedback and a disarmed vehicle')
             if not self.source_ready():
                 if not self.source_present():
-                    raise ValueError('Estimator node missing; run estimation estimator:=all')
+                    raise ValueError('Estimator node missing; start estimation.launch.py')
                 self.say('Ground visual feedback not initialized yet. Using the unchanged position takeoff phase; trajectory commands remain locked until fresh swing feedback arrives at hover.')
             if len(self.get_publishers_info_by_topic('/fmu/in/trajectory_setpoint'))>1:
                 raise ValueError('Another PX4 setpoint publisher exists; stop the other controller/terminal')
@@ -490,7 +599,7 @@ class Offboard(Node):
                 if not self.trajectory_paused:raise ValueError('No paused trajectory to resume')
                 if self.motion is not None or not self.stopped():raise ValueError('Still braking/settling; wait until stopped before resume')
                 self.resume_trajectory();return
-            if self.phase!='PAUSED' or not self.ready() or not self.armed():raise ValueError('Resume requires PAUSED and an armed vehicle with fresh feedback')
+            if self.phase!='PAUSED' or not self.ready() or not self.armed():raise ValueError('Resume requires a paused flight and an armed vehicle with fresh feedback')
             if not self.source_ready():raise ValueError('Selected estimator not ready')
             if len(self.get_publishers_info_by_topic('/fmu/in/trajectory_setpoint'))>1:
                 raise ValueError('Another PX4 setpoint publisher exists; stop it before resume')
@@ -525,6 +634,8 @@ class Offboard(Node):
             kw=dict(scale=float(self.profiles['eight']['eight_scale']),omega=float(self.profiles['eight']['omega']),loops=loops,
                     side=float(self.profiles['square']['square_side_length']),speed=float(self.profiles['square']['cruise_speed']),ramp=self.cfg['trajectory_ramp_sec'])
             self.clear_paused_trajectory();self.install_motion(Reference(cmd,self.now_s(),self.pos(),**kw));self.task=cmd
+            if cmd == 'eight':
+                self.prepare_trail_preview(self.motion)
             mode=(' (continuous)' if loops==0 else f' ({loops} loops)') if cmd=='eight' else ''
             self.say('Started '+cmd+mode+'; geometry/speed read from original trajectory YAML.');return
         raise ValueError('Unknown command; type help')

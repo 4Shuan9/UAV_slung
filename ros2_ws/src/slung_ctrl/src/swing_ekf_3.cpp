@@ -1,5 +1,5 @@
 // ==============================================================================
-// @File  : swing_ekf3.cpp
+// @File  : swing_ekf_3.cpp
 // @Brief : 三状态 EKF + 视觉历史校正/重传播；East/North 原子状态输出。
 //          Nominal input is measured acceleration, never acceleration setpoint.
 // ==============================================================================
@@ -8,7 +8,7 @@
 #include <px4_msgs/msg/vehicle_local_position.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include "slung_ctrl/msg/swing_adrc_state.hpp"
-#include "slung_ctrl/ekf3.hpp"
+#include "slung_ctrl/ekf_3.hpp"
 #include "slung_ctrl/future_input_queue.hpp"
 #include <deque>
 #include <memory>
@@ -16,7 +16,7 @@
 
 class SwingAngleAugmentedEKF : public rclcpp::Node {
 public:
-    SwingAngleAugmentedEKF() : Node("swing_ekf3") {
+    SwingAngleAugmentedEKF() : Node("swing_ekf_3") {
         // === [ Parameters: fixed for one replay epoch ] ===
         slung_ctrl::EKFParameters p;
         p.g = declare_parameter("g", 9.81);
@@ -66,15 +66,15 @@ public:
             std::bind(&SwingAngleAugmentedEKF::accel_callback, this, std::placeholders::_1));
         sub_vision_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(vision_topic, 20,
             std::bind(&SwingAngleAugmentedEKF::vision_callback, this, std::placeholders::_1));
-        pub_state_ = create_publisher<slung_ctrl::msg::SwingADRCState>("/uav/swing/ekf3/state", 10);
+        pub_state_ = create_publisher<slung_ctrl::msg::SwingADRCState>("/uav/swing/ekf_3/state", 10);
         pub_angle_ = create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "/uav/swing/ekf3/angle", 10);
+            "/uav/swing/ekf_3/angle", 10);
         pub_rate_ = create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "/uav/swing/ekf3/rate", 10);
+            "/uav/swing/ekf_3/rate", 10);
         pub_dist_ = create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "/uav/swing/ekf3/disturbance", 10);
-        pub_cov_ = create_publisher<std_msgs::msg::Float64MultiArray>("/uav/swing/ekf3/covariance", 10);
-        pub_diag_ = create_publisher<std_msgs::msg::Float64MultiArray>("/uav/swing/ekf3/diagnostics", 10);
+            "/uav/swing/ekf_3/disturbance", 10);
+        pub_cov_ = create_publisher<std_msgs::msg::Float64MultiArray>("/uav/swing/ekf_3/covariance", 10);
+        pub_diag_ = create_publisher<std_msgs::msg::Float64MultiArray>("/uav/swing/ekf_3/diagnostics", 10);
         timer_ = create_wall_timer(std::chrono::duration<double>(1.0 / publish_hz),
             std::bind(&SwingAngleAugmentedEKF::publish_estimate, this));
         param_guard_ = add_on_set_parameters_callback([](const std::vector<rclcpp::Parameter> &) {
@@ -285,7 +285,7 @@ private:
 int main(int argc, char *argv[]) {
     rclcpp::init(argc, argv);
     try { rclcpp::spin(std::make_shared<SwingAngleAugmentedEKF>()); }
-    catch (const std::exception &e) { RCLCPP_FATAL(rclcpp::get_logger("swing_ekf3"), "%s", e.what()); rclcpp::shutdown(); return 1; }
+    catch (const std::exception &e) { RCLCPP_FATAL(rclcpp::get_logger("swing_ekf_3"), "%s", e.what()); rclcpp::shutdown(); return 1; }
     rclcpp::shutdown();
     return 0;
 }

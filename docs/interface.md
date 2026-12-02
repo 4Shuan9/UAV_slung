@@ -1,7 +1,9 @@
 <!-- Codex-generated: moved from README.md with owner authorization. -->
 # Main Interfaces
 
-`<method>` is `eso`, `eso_delay`, `peso`, `ekf2` or `ekf3`. Swing `vector.x/y` represents **East / North**; all angle messages use **rad**, rates use **rad/s**, and disturbances use **rad/s²**. Terminal and exported figures convert angles/rates to degrees for display.
+`<method>` is `eso`, `eso_delay`, `peso`, `ekf_2` or `ekf_3`. Swing `vector.x/y` represents **East / North**; all angle messages use **rad**, rates use **rad/s**, and disturbances use **rad/s²**. Terminal and exported figures convert angles/rates to degrees for display.
+
+Old estimator selections `ekf2` and `ekf3` are accepted by the launch file and console. Use `/uav/swing/ekf_2/…` and `/uav/swing/ekf_3/…` for current topics.
 
 | Topic | Message type | Purpose |
 |---|---|---|
@@ -10,8 +12,8 @@
 | `/uav/swing/vision/angle` | `geometry_msgs/Vector3Stamped` | Visual swing-angle measurements |
 | `/uav/swing/<method>/angle` | `geometry_msgs/Vector3Stamped` | Estimated swing angles |
 | `/uav/swing/<method>/rate` | `geometry_msgs/Vector3Stamped` | Estimated angular rates |
-| `/uav/swing/<method>/disturbance` | `geometry_msgs/Vector3Stamped` | Lumped disturbance; ESO, ESO_delay, PESO and EKF3 only |
-| `/uav/swing/<method>/state` | `slung_ctrl/SwingADRCState` | Angle, rate and disturbance from one update, sharing one timestamp; ESO, ESO_delay, PESO and EKF3 only |
+| `/uav/swing/<method>/disturbance` | `geometry_msgs/Vector3Stamped` | Lumped disturbance; ESO, ESO_delay, PESO and EKF_3 only |
+| `/uav/swing/<method>/state` | `slung_ctrl/SwingADRCState` | Angle, rate and disturbance from one update, sharing one timestamp; ESO, ESO_delay, PESO and EKF_3 only |
 | `/uav/reference/angle` / `/uav/reference/rate` | `geometry_msgs/Vector3Stamped` | Angular-task references in rad / rad/s |
 | `/uav/reference/position` | `geometry_msgs/Point` | Position reference in PX4 NED coordinates, in meters |
 | `/uav/reference/yaw` | `std_msgs/Float32` | Yaw reference in radians, using PX4's NED convention |

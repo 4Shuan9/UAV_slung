@@ -22,7 +22,8 @@ def setup(context):
     node=Node(package='slung_ctrl',executable='offboard_console.py',name='slung_offboard',
               parameters=[LaunchConfiguration('params_file').perform(context),
                           {'use_sim_time':LaunchConfiguration('use_sim_time').perform(context)=='true',
-                           'command_fifo':str(fifo)}],output='log',emulate_tty=False)
+                           'command_fifo':str(fifo)}],output='log',emulate_tty=False,
+              additional_env={'SLUNG_CONSOLE_COLOR': '1' if sys.stdout.isatty() else '0'})
     # Relay raw console bytes instead of ROS launch's line-prefixed screen output.
     # Keep normal launch log files, while showing the prompt immediately.
     def display_stdout(event):

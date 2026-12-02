@@ -35,6 +35,17 @@ target_link_libraries(slung_magnetometer_system
   gz-sim8::gz-sim8 gz-sensors8::magnetometer gz-plugin2::register)
 install(TARGETS slung_magnetometer_system LIBRARY DESTINATION lib)
 
+# Codex-generated Gazebo operator-view overlay. No Gazebo system plugin is used.
+find_package(gz-gui8 REQUIRED)
+find_package(gz-rendering8 REQUIRED)
+find_package(gz-transport13 REQUIRED)
+find_package(Qt5 REQUIRED COMPONENTS Core Quick)
+add_library(SlungTrail SHARED src/slung_trail.cpp src/slung_trail.qrc)
+set_target_properties(SlungTrail PROPERTIES AUTOMOC ON AUTORCC ON)
+target_link_libraries(SlungTrail PRIVATE gz-gui8::gz-gui8 gz-rendering8::gz-rendering8
+  gz-transport13::gz-transport13 gz-plugin2::register Qt5::Core Qt5::Quick)
+install(TARGETS SlungTrail LIBRARY DESTINATION lib)
+
 # --- 3. C++ Executables ---
 add_executable(slung_control_pd src/slung_control_pd.cpp)
 ament_target_dependencies(slung_control_pd rclcpp px4_msgs geometry_msgs std_msgs)
@@ -64,13 +75,13 @@ add_executable(swing_peso src/swing_peso.cpp)
 ament_target_dependencies(swing_peso rclcpp geometry_msgs px4_msgs std_msgs)
 target_link_libraries(swing_peso Eigen3::Eigen)
 
-add_executable(swing_ekf2 src/swing_ekf2.cpp)
-ament_target_dependencies(swing_ekf2 rclcpp geometry_msgs px4_msgs)
-target_link_libraries(swing_ekf2 Eigen3::Eigen)
+add_executable(swing_ekf_2 src/swing_ekf_2.cpp)
+ament_target_dependencies(swing_ekf_2 rclcpp geometry_msgs px4_msgs)
+target_link_libraries(swing_ekf_2 Eigen3::Eigen)
 
-add_executable(swing_ekf3 src/swing_ekf3.cpp)
-ament_target_dependencies(swing_ekf3 rclcpp px4_msgs geometry_msgs std_msgs)
-target_link_libraries(swing_ekf3 Eigen3::Eigen)
+add_executable(swing_ekf_3 src/swing_ekf_3.cpp)
+ament_target_dependencies(swing_ekf_3 rclcpp px4_msgs geometry_msgs std_msgs)
+target_link_libraries(swing_ekf_3 Eigen3::Eigen)
 
 # The ADRC controller and three-state observers share this generated interface.
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
@@ -78,7 +89,7 @@ target_link_libraries(swing_eso "${cpp_typesupport_target}")
 target_link_libraries(swing_eso_delay "${cpp_typesupport_target}")
 target_link_libraries(swing_peso "${cpp_typesupport_target}")
 target_link_libraries(slung_control_adrc "${cpp_typesupport_target}")
-target_link_libraries(swing_ekf3 "${cpp_typesupport_target}")
+target_link_libraries(swing_ekf_3 "${cpp_typesupport_target}")
 
 # --- 4. Installation ---
 install(TARGETS
@@ -89,8 +100,8 @@ install(TARGETS
   swing_eso
   swing_eso_delay
   swing_peso
-  swing_ekf2
-  swing_ekf3
+  swing_ekf_2
+  swing_ekf_3
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -9,7 +9,7 @@ slung_control_adrc:
     l: 1.0
     g: 9.81
     max_comp_acc: 3.0
-    state_topic: /uav/swing/ekf3/state
+    state_topic: /uav/swing/ekf_3/state
     nonlinear_antiswing: true
     max_state_age: 0.1
     enable_rate_term: true
