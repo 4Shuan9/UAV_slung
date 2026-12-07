@@ -73,7 +73,7 @@ ros2 launch slung_ctrl offboard.launch.py
 ros2 run plotjuggler plotjuggler
 ```
 
-For observation-only comparisons, keep simulation and estimation as two separate steps. The default estimation launch starts all five observers together:
+For observation-only comparisons, keep simulation and estimation as two separate steps. The default estimation launch starts all six observers together:
 
 ```bash
 ros2 launch slung_ctrl estimation.launch.py
@@ -83,8 +83,9 @@ ros2 launch slung_ctrl estimation.launch.py
 
 | Selection | Command option |
 |:---:|---|
-| Observer | Estimation: `estimator:=eso`, `eso_delay`, `peso`, `ekf_2` or `ekf_3` |
-| ADRC (default: PESO + ADRC) | Offboard terminal: `controller adrc`; `estimator eso`, `eso_delay`, `peso` or `ekf_3` |
+| Observer | Estimation: `estimator:=eso`, `ta_eso`, `dc_eso`, `peso`, `ekf_2` or `ekf_3` |
+| ESO ablation | Estimation: `estimator:=eso_ablation` starts ESO, TA-ESO, DC-ESO and PESO |
+| ADRC (default: PESO + ADRC) | Offboard terminal: `controller adrc`; `estimator eso`, `dc_eso`, `peso` or `ekf_3` |
 | PD for EKF_2 | Offboard terminal: `controller pd`, then `estimator ekf_2` |
 | Other trajectories | Offboard terminal: `square` or `setpoint N E U` (metres, positive Up) |
 | Scene characters | Enabled by default; disable with `people:=false` |

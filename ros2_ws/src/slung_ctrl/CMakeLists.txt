@@ -66,9 +66,13 @@ target_link_libraries(swing_vision Eigen3::Eigen)
 add_executable(swing_eso src/swing_eso.cpp)
 ament_target_dependencies(swing_eso rclcpp geometry_msgs px4_msgs)
 
-add_executable(swing_eso_delay src/swing_eso_delay.cpp)
-ament_target_dependencies(swing_eso_delay rclcpp geometry_msgs px4_msgs std_msgs)
-target_link_libraries(swing_eso_delay Eigen3::Eigen)
+# The two timestamp-aligned ESO targets share the historical ZOH implementation.
+foreach(observer IN ITEMS swing_ta_eso swing_dc_eso)
+  add_executable(${observer} src/swing_dc_eso.cpp)
+  ament_target_dependencies(${observer} rclcpp geometry_msgs px4_msgs std_msgs)
+  target_link_libraries(${observer} Eigen3::Eigen)
+endforeach()
+target_compile_definitions(swing_ta_eso PRIVATE SLUNG_TA_ESO)
 
 # Codex-generated: basic predictor-based ESO using the frozen LESO model/gains.
 add_executable(swing_peso src/swing_peso.cpp)
@@ -86,7 +90,8 @@ target_link_libraries(swing_ekf_3 Eigen3::Eigen)
 # The ADRC controller and three-state observers share this generated interface.
 rosidl_get_typesupport_target(cpp_typesupport_target ${PROJECT_NAME} "rosidl_typesupport_cpp")
 target_link_libraries(swing_eso "${cpp_typesupport_target}")
-target_link_libraries(swing_eso_delay "${cpp_typesupport_target}")
+target_link_libraries(swing_ta_eso "${cpp_typesupport_target}")
+target_link_libraries(swing_dc_eso "${cpp_typesupport_target}")
 target_link_libraries(swing_peso "${cpp_typesupport_target}")
 target_link_libraries(slung_control_adrc "${cpp_typesupport_target}")
 target_link_libraries(swing_ekf_3 "${cpp_typesupport_target}")
@@ -98,7 +103,8 @@ install(TARGETS
   swing_truth
   swing_vision
   swing_eso
-  swing_eso_delay
+  swing_ta_eso
+  swing_dc_eso
   swing_peso
   swing_ekf_2
   swing_ekf_3

@@ -1,4 +1,4 @@
-# Codex-generated: basic PESO uses exactly the eso_delay baseline parameters.
+# Codex-generated: basic PESO uses the DC-ESO baseline parameters.
 swing_peso:
   ros__parameters:
     g: 9.81

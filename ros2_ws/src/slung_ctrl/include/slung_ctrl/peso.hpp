@@ -1,9 +1,9 @@
 #pragma once
 // Codex-generated: basic output-predictor PESO, owner-approved 2026-10-27.
-// Same frozen LESO dynamics/gains as eso_delay. p_dot=omega_hat between frames;
+// Same frozen LESO dynamics/gains as DC-ESO. p_dot=omega_hat between frames;
 // p(capture+)=visual(capture), while the three observer states remain continuous.
 // All states use rad, rad/s, rad/s^2. p is an internal prediction, not a measurement.
-#include "slung_ctrl/eso_delay.hpp"
+#include "slung_ctrl/dc_eso.hpp"
 
 namespace slung_ctrl {
 struct PESOEstimate {

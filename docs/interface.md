@@ -1,9 +1,9 @@
 <!-- Codex-generated: moved from README.md with owner authorization. -->
 # Main Interfaces
 
-`<method>` is `eso`, `eso_delay`, `peso`, `ekf_2` or `ekf_3`. Swing `vector.x/y` represents **East / North**; all angle messages use **rad**, rates use **rad/s**, and disturbances use **rad/s²**. Terminal and exported figures convert angles/rates to degrees for display.
+`<method>` is `eso`, `ta_eso`, `dc_eso`, `peso`, `ekf_2` or `ekf_3`. Swing `vector.x/y` represents **East / North**; all angle messages use **rad**, rates use **rad/s**, and disturbances use **rad/s²**. Terminal and exported figures convert angles/rates to degrees for display.
 
-Old estimator selections `ekf2` and `ekf3` are accepted by the launch file and console. Use `/uav/swing/ekf_2/…` and `/uav/swing/ekf_3/…` for current topics.
+The launch file and console accept `eso_delay`, `ekf2` and `ekf3` as legacy selections. Use `/uav/swing/dc_eso/…`, `/uav/swing/ekf_2/…` and `/uav/swing/ekf_3/…` for current topics. TA-ESO publishes the last reconstructed historical state with its capture timestamp. Use its receipt time for real-time accuracy comparisons.
 
 | Topic | Message type | Purpose |
 |---|---|---|
@@ -12,8 +12,8 @@ Old estimator selections `ekf2` and `ekf3` are accepted by the launch file and c
 | `/uav/swing/vision/angle` | `geometry_msgs/Vector3Stamped` | Visual swing-angle measurements |
 | `/uav/swing/<method>/angle` | `geometry_msgs/Vector3Stamped` | Estimated swing angles |
 | `/uav/swing/<method>/rate` | `geometry_msgs/Vector3Stamped` | Estimated angular rates |
-| `/uav/swing/<method>/disturbance` | `geometry_msgs/Vector3Stamped` | Lumped disturbance; ESO, ESO_delay, PESO and EKF_3 only |
-| `/uav/swing/<method>/state` | `slung_ctrl/SwingADRCState` | Angle, rate and disturbance from one update, sharing one timestamp; ESO, ESO_delay, PESO and EKF_3 only |
+| `/uav/swing/<method>/disturbance` | `geometry_msgs/Vector3Stamped` | Lumped disturbance for ESO, TA-ESO, DC-ESO, PESO and EKF_3 |
+| `/uav/swing/<method>/state` | `slung_ctrl/SwingADRCState` | Angle, rate and disturbance from one update, sharing one timestamp, for ESO, TA-ESO, DC-ESO, PESO and EKF_3 |
 | `/uav/reference/angle` / `/uav/reference/rate` | `geometry_msgs/Vector3Stamped` | Angular-task references in rad / rad/s |
 | `/uav/reference/position` | `geometry_msgs/Point` | Position reference in PX4 NED coordinates, in meters |
 | `/uav/reference/yaw` | `std_msgs/Float32` | Yaw reference in radians, using PX4's NED convention |

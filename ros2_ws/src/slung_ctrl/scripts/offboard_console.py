@@ -65,11 +65,11 @@ PX4_MODE_LABELS = {
 
 def observer_name(name):
     name = name.lower()
-    return {'ekf2': 'ekf_2', 'ekf3': 'ekf_3'}.get(name, name)
+    return {'eso_delay': 'dc_eso', 'ekf2': 'ekf_2', 'ekf3': 'ekf_3'}.get(name, name)
 
 
 def algorithm_label(name):
-    return 'ESO_delay' if name == 'eso_delay' else name.upper()
+    return 'DC-ESO' if name == 'dc_eso' else name.upper()
 
 
 def console_row(label, value):
@@ -87,7 +87,7 @@ def highlight_status(line):
 
 
 class Offboard(Node):
-    METHODS=('eso','eso_delay','peso','ekf_2','ekf_3')
+    METHODS=('eso','dc_eso','peso','ekf_2','ekf_3')
     P='/uav/offboard/backend/'
     def __init__(self):
         super().__init__('slung_offboard')

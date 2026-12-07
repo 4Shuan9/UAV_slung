@@ -1,4 +1,5 @@
-swing_eso_delay:
+# Codex-modified: one parameter set keeps TA-ESO and DC-ESO consistent.
+/**:
   ros__parameters:
     g: 9.81
     l: 1.0

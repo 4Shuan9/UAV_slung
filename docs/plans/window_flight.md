@@ -606,7 +606,7 @@ $$
 | 已固定参数与接口 | [实验基准](../config/baseline.md)、[主要接口](../../README.md#main-interfaces) |
 | 视觉与悬挂点几何 | [swing_geometry.hpp](../../ros2_ws/src/slung_ctrl/include/slung_ctrl/swing_geometry.hpp)、[swing_vision.cpp](../../ros2_ws/src/slung_ctrl/src/swing_vision.cpp)、[payload_detector.py](../../ros2_ws/src/slung_ctrl/scripts/payload_detector.py) |
 | EKF_3 模型与时序 | [ekf_3.hpp](../../ros2_ws/src/slung_ctrl/include/slung_ctrl/ekf_3.hpp)、[swing_ekf_3.cpp](../../ros2_ws/src/slung_ctrl/src/swing_ekf_3.cpp)、[ekf_3.yaml](../../ros2_ws/src/slung_ctrl/config/ekf_3.yaml) |
-| 延迟 ESO | [eso_delay.hpp](../../ros2_ws/src/slung_ctrl/include/slung_ctrl/eso_delay.hpp)、[swing_eso_delay.cpp](../../ros2_ws/src/slung_ctrl/src/swing_eso_delay.cpp) |
+| 延迟 ESO | [dc_eso.hpp](../../ros2_ws/src/slung_ctrl/include/slung_ctrl/dc_eso.hpp)、[swing_dc_eso.cpp](../../ros2_ws/src/slung_ctrl/src/swing_dc_eso.cpp) |
 | 同步状态接口 | [SwingADRCState.msg](../../ros2_ws/src/slung_ctrl/msg/SwingADRCState.msg) |
 | 控制与参考 | [slung_control_adrc.cpp](../../ros2_ws/src/slung_ctrl/src/slung_control_adrc.cpp)、[offboard_reference.py](../../ros2_ws/src/slung_ctrl/scripts/offboard_reference.py) |
 | 启动覆盖参数与资源路径 | [estimation.launch.py](../../ros2_ws/src/slung_ctrl/launch/estimation.launch.py)、[sim.launch.py](../../ros2_ws/src/slung_ctrl/launch/sim.launch.py) |

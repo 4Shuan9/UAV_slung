@@ -1,5 +1,5 @@
 <!-- Codex-generated: owner-approved basic PESO, SI interface migration and measured comparisons, 2026-10-27. -->
-# 五种观测器对照说明
+# 观测器对照说明
 
 ## 处理流程与单位
 
@@ -8,7 +8,8 @@
 | 方法 | 状态与处理流程 | 时间处理 |
 |:---:|---|---|
 | `eso` | 线性单摆模型；摆角、角速度、扰动；视觉 ZOH＋RK4 | 使用最新收到的视觉与加速度，不做时间对齐或延迟补偿 |
-| `eso_delay` | 相同 LESO 模型和增益；历史视觉 ZOH | 按采集时刻推进历史锚点，再用新视觉 ZOH 与历史加速度回放至当前 |
+| `ta_eso` | 相同 LESO 模型和增益；历史视觉 ZOH | 按采集时刻推进历史锚点，输出该时刻的历史状态 |
+| `dc_eso` | 相同 LESO 模型和增益；历史视觉 ZOH | 与 TA-ESO 共用历史更新，再用新视觉 ZOH 与历史加速度回放至当前 |
 | `peso` | 相同 LESO 模型和增益；增加内部摆角预测量，由估计角速度积分推进 | 沿用历史对齐与回放；新视觉只重置对应采集时刻的预测起点，再联合推进至当前 |
 | `ekf_2` | 两状态非线性 EKF，无固定阻尼；RK4、共有噪声与校正方式对齐 EKF_3 | 视觉到达后直接校正当前状态，无显式时间补偿 |
 | `ekf_3` | 三状态非线性 EKF；摆角、角速度、扰动及协方差 | 在采集时刻校正历史状态，重传播到当前 |
@@ -76,7 +77,7 @@ PESO 的 North 摆角 RMSE 相比 ESO_delay 降低约 **83%**；角速度 RMSE �
 
 ## 启用与数据
 
-`estimation.launch.py` 默认同时启动五种观测器；也可使用 `estimator:=peso` 等选项单独启动。交互终端在稳定起飞点执行 `estimator peso`，沿用原控制配置，默认启动选择为 `peso`，配套 ADRC；其余观测器仍可在起飞点手动切换。
+`estimation.launch.py` 默认同时启动六种观测器。使用 `estimator:=eso_ablation` 一起启动 ESO、TA-ESO、DC-ESO 和 PESO，也可单独指定观测器。上面的历史结果沿用当时的 ESO_delay 名称，该实现现在叫 DC-ESO。交互终端在稳定起飞点执行 `estimator peso`，沿用原控制配置，默认启动选择为 `peso`，配套 ADRC。TA-ESO 用于消融评估。
 
 `SwingADRCState` 的摆角、角速度字段已改为 `_rad`、`_rad_s`；所有节点需使用同一轮编译结果并重启，旧度制录包需显式换算。PlotJuggler 的原始 ROS 曲线为弧度，显示为角度时应用曲线转换 `return value * 180 / math.pi`；终端已自动转换。
 

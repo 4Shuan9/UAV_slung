@@ -1,19 +1,33 @@
-// === [ Delay-compensated ESO: historical alignment + newest-visual ZOH LESO replay to now ] ===
+// Codex-modified: TA-ESO and DC-ESO share one timestamp-aligned LESO with visual ZOH.
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/vector3_stamped.hpp>
 #include <px4_msgs/msg/vehicle_local_position.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
 #include "slung_ctrl/msg/swing_adrc_state.hpp"
-#include "slung_ctrl/eso_delay.hpp"
+#include "slung_ctrl/dc_eso.hpp"
 #include "slung_ctrl/future_input_queue.hpp"
 #include <deque>
 #include <memory>
 #include <string>
 
-class SwingAngleESODelay : public rclcpp::Node {
+namespace {
+#ifdef SLUNG_TA_ESO
+constexpr auto kNode = "swing_ta_eso";
+constexpr auto kTopicPrefix = "/uav/swing/ta_eso";
+constexpr auto kLabel = "TA-ESO";
+constexpr bool kReplayToNow = false;
+#else
+constexpr auto kNode = "swing_dc_eso";
+constexpr auto kTopicPrefix = "/uav/swing/dc_eso";
+constexpr auto kLabel = "DC-ESO";
+constexpr bool kReplayToNow = true;
+#endif
+}
+
+class SwingAngleAlignedESO : public rclcpp::Node {
 public:
-    SwingAngleESODelay() : Node("swing_eso_delay") {
+    SwingAngleAlignedESO() : Node(kNode) {
         parameters_.g=declare_parameter("g",9.81);
         parameters_.l=declare_parameter("l",1.0);
         parameters_.omega=declare_parameter("omega_o",8.0);
@@ -45,23 +59,21 @@ public:
             throw std::invalid_argument("Invalid ESO timing/domain parameters");
 
         vision_subscriber_=create_subscription<geometry_msgs::msg::Vector3Stamped>(topic,20,
-            std::bind(&SwingAngleESODelay::vision_callback,this,std::placeholders::_1));
+            std::bind(&SwingAngleAlignedESO::vision_callback,this,std::placeholders::_1));
         imu_subscriber_=create_subscription<px4_msgs::msg::VehicleLocalPosition>(
             "/fmu/out/vehicle_local_position",rclcpp::SensorDataQoS(),
-            std::bind(&SwingAngleESODelay::imu_callback,this,std::placeholders::_1));
-        adrc_state_publisher_=create_publisher<slung_ctrl::msg::SwingADRCState>("/uav/swing/eso_delay/state",10);
-        angle_publisher_=create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "/uav/swing/eso_delay/angle",10);
-        rate_publisher_=create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "/uav/swing/eso_delay/rate",10);
-        dist_publisher_=create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "/uav/swing/eso_delay/disturbance",10);
-        diagnostics_publisher_=create_publisher<std_msgs::msg::Float64MultiArray>("/uav/swing/eso_delay/diagnostics",10);
-        timer_=create_wall_timer(std::chrono::duration<double>(1/hz),std::bind(&SwingAngleESODelay::publish_estimate,this));
+            std::bind(&SwingAngleAlignedESO::imu_callback,this,std::placeholders::_1));
+        const std::string prefix(kTopicPrefix);
+        adrc_state_publisher_=create_publisher<slung_ctrl::msg::SwingADRCState>(prefix+"/state",10);
+        angle_publisher_=create_publisher<geometry_msgs::msg::Vector3Stamped>(prefix+"/angle",10);
+        rate_publisher_=create_publisher<geometry_msgs::msg::Vector3Stamped>(prefix+"/rate",10);
+        dist_publisher_=create_publisher<geometry_msgs::msg::Vector3Stamped>(prefix+"/disturbance",10);
+        diagnostics_publisher_=create_publisher<std_msgs::msg::Float64MultiArray>(prefix+"/diagnostics",10);
+        timer_=create_wall_timer(std::chrono::duration<double>(1/hz),std::bind(&SwingAngleAlignedESO::publish_estimate,this));
         param_subscriber_=add_on_set_parameters_callback(
-            std::bind(&SwingAngleESODelay::parameters_callback,this,std::placeholders::_1));
-        RCLCPP_INFO(get_logger(),"ESO ready: historical alignment -> newest-visual ZOH LESO replay to now; clock=%s, output=%.1f Hz",
-            input_time_mode_.c_str(),hz);
+            std::bind(&SwingAngleAlignedESO::parameters_callback,this,std::placeholders::_1));
+        RCLCPP_INFO(get_logger(),"%s ready: historical alignment and visual ZOH, %s; clock=%s, output=%.1f Hz",
+            kLabel,kReplayToNow ? "replay to now" : "publish historical state",input_time_mode_.c_str(),hz);
     }
 
 private:
@@ -212,12 +224,16 @@ private:
                 static_cast<double>(accepted_frames_),static_cast<double>(rejected_frames_)};
             diagnostics_publisher_->publish(diag);
             if (input_age>max_input_age_ || visual_age>max_vision_age_) return;
-            const auto prediction=filter_->estimate_at(t);
+            const auto estimate=kReplayToNow ? filter_->estimate_at(t) : filter_->anchor();
             slung_ctrl::msg::SwingADRCState state;
-            state.header.stamp=stamp;state.header.frame_id="world";
-            state.theta_east_rad=prediction.axis[0](0);state.theta_north_rad=prediction.axis[1](0);
-            state.rate_east_rad_s=prediction.axis[0](1);state.rate_north_rad_s=prediction.axis[1](1);
-            state.disturbance_east_rad_s2=prediction.axis[0](2);state.disturbance_north_rad_s2=prediction.axis[1](2);
+            // TA-ESO retains the historical state time. Compare its accuracy at
+            // receipt time separately, just like the other real-time outputs.
+            state.header.stamp=kReplayToNow ? stamp : rclcpp::Time(
+                static_cast<int64_t>(std::llround(estimate.time*1e9)),stamp.get_clock_type());
+            state.header.frame_id="world";
+            state.theta_east_rad=estimate.axis[0](0);state.theta_north_rad=estimate.axis[1](0);
+            state.rate_east_rad_s=estimate.axis[0](1);state.rate_north_rad_s=estimate.axis[1](1);
+            state.disturbance_east_rad_s2=estimate.axis[0](2);state.disturbance_north_rad_s2=estimate.axis[1](2);
             adrc_state_publisher_->publish(state);
             geometry_msgs::msg::Vector3Stamped angle,rate,dist;
             angle.header=rate.header=dist.header=state.header;
@@ -250,7 +266,7 @@ private:
 
 int main(int argc,char *argv[]) {
     rclcpp::init(argc,argv);
-    try {rclcpp::spin(std::make_shared<SwingAngleESODelay>());}
-    catch (const std::exception &e) {RCLCPP_FATAL(rclcpp::get_logger("swing_eso_delay"),"%s",e.what());rclcpp::shutdown();return 1;}
+    try {rclcpp::spin(std::make_shared<SwingAngleAlignedESO>());}
+    catch (const std::exception &e) {RCLCPP_FATAL(rclcpp::get_logger(kNode),"%s",e.what());rclcpp::shutdown();return 1;}
     rclcpp::shutdown();return 0;
 }

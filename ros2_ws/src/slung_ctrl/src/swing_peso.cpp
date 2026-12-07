@@ -1,5 +1,5 @@
 // Codex-generated: owner-approved basic PESO, 2026-10-27.
-// Same LESO model/gains and history timing as eso_delay; intersample output predictor p_dot=omega_hat.
+// Same LESO model/gains and history timing as DC-ESO; intersample output predictor p_dot=omega_hat.
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/vector3_stamped.hpp>
 #include <px4_msgs/msg/vehicle_local_position.hpp>
