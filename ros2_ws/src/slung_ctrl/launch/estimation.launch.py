@@ -36,7 +36,7 @@ def create_nodes(context):
     for method in methods:
         config = 'dc_eso' if method == 'ta_eso' else method
         params = [os.path.join(share, 'config', config + '.yaml'), clock]
-        if method in ['ta_eso', 'dc_eso', 'peso', 'ekf_3']:
+        if method in ['ta_eso', 'dc_eso', 'peso', 'ekf_2', 'ekf_3']:
             params.append({'input_time_mode': mode})
         nodes.append(Node(package='slung_ctrl', executable='swing_' + method, parameters=params,
                           remappings=[('/uav/swing/vision/angle', vision)], output='screen'))

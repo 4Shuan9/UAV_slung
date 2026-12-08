@@ -1,5 +1,5 @@
 # Codex-modified with owner authorization, 2026-10-27: EKF_3-matched two-state baseline.
-# No disturbance state, timestamp alignment, history replay or delay compensation.
+# Cadence and noise settings are unchanged. Time alignment uses the PX4 sample clock.
 swing_ekf_2:
   ros__parameters:
     g: 9.81
@@ -12,3 +12,13 @@ swing_ekf_2:
     publish_hz: 200.0
     nis_threshold: 9.0
     vision_topic: /uav/swing/vision/angle
+    input_time_mode: synchronized
+    input_delay: 0.0
+    history_sec: 2.0
+    max_inputs: 2048
+    max_input_gap: 0.05
+    max_visual_gap: 0.5
+    max_visual_delay: 0.5
+    max_vision_age: 0.25
+    max_input_age: 0.05
+    input_future_tolerance: 0.02

@@ -20,7 +20,7 @@
 | 接口 | 坐标／PX4 姿态、位置输出 | FRD/NED→FLU/ENU，摆角 East/North；名义 200 Hz |
 | PX4 | MAG_TYPE／MAG_NOISE | 0／0.05 G；保留已修复的单位与地磁参考接口 |
 | ESO、ESO_delay、PESO | omega_o／dt／g、l | 8 rad/s／0.005 s／9.81、1.0 |
-| EKF_2 | q_omega／vision_std_deg／max_step | 0.01／0.5°／0.005 s；两状态、无固定阻尼、无时间补偿 |
+| EKF_2 | q_omega／vision_std_deg／max_step | 0.01／0.5°／0.005 s，两状态、无固定阻尼。现行版按采集时刻校正并外推。 |
 | EKF_3 | q_omega／q_f／vision_std_deg | 0.01／0.05／0.5° |
 | 观测器 | 名义输出频率 | 五种均为 200 Hz；EKF_2 共有配置与 EKF_3 对齐，时间处理见下方说明 |
 | 位置环 | Kp／Kd | 1.2／0.8，沿用各控制器当前配置 |
@@ -36,7 +36,7 @@
 
 **2026-10-27 EKF_2 更新：** 保留两状态与到达时刻更新；对齐 EKF_3 的名义模型、RK4、共有状态噪声、视觉噪声、初始化、Joseph 协方差更新及创新门限。该对照用于评价“扰动增广＋时间对齐与延迟补偿”的整体收益。其余观测器与控制器未改。下方早期复验结果和版本指纹保留原日期，不作为本次 EKF_2 的新测量结果。
 
-精确值以[配置文件](../../ros2_ws/src/slung_ctrl/config/)与模型为准；五种方法的状态和时序见[观测器说明](observer_baselines.md)。
+**2026-12-08 EKF_2 更新**　保留两状态模型与估计参数，加入采集时刻校正与状态外推。上述旧版复验仍对应到达时刻更新。精确值见[配置文件](../../ros2_ws/src/slung_ctrl/config/)与[观测器说明](observer_baselines.md)。
 
 **2026-10-27 接口更新：** 消息统一为 rad、rad/s，报告与显示仍使用 °、°/s。新增 PESO 与 ESO_delay 共用全部原配置值，默认闭环选择改为 PESO＋ADRC，基准增益不变；下方既有复验记录保留原日期。本轮流程与对比见[观测器说明](observer_baselines.md)。
 
