@@ -20,7 +20,7 @@ A Gazebo simulation environment for UAV slung-payload operations, with vision-ba
 | ROS 2 | Humble |
 | PX4 Autopilot | 1.16.2 |
 | px4_msgs | release/1.16 |
-| Micro-XRCE-DDS-Agent | 3.0.1 |
+| Micro-XRCE-DDS-Agent | 2.4.3 |
 | Gazebo | Harmonic |
 | ros_gz_bridge | gzharmonic |
 
@@ -39,17 +39,17 @@ Build the ROS package:
 ```bash
 cd ~/UAV_slung/ros2_ws
 source /opt/ros/humble/setup.bash
-source ~/ws_ros2/install/setup.bash
+source ~/ros2_ws/install/setup.bash
 CMAKE_BUILD_PARALLEL_LEVEL=2 colcon build --symlink-install
 source install/setup.bash
 ```
 
-`~/ws_ros2` is the dependency workspace containing px4_msgs.
+`~/ros2_ws` is the dependency workspace containing px4_msgs.
 Adjust it to your installation. Load the following environment in each new terminal:
 
 ```bash
 source /opt/ros/humble/setup.bash
-source ~/ws_ros2/install/setup.bash
+source ~/ros2_ws/install/setup.bash
 source ~/UAV_slung/ros2_ws/install/setup.bash
 ```
 

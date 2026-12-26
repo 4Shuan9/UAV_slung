@@ -76,6 +76,30 @@ def console_row(label, value):
     return f'  {label:<20} {value}'
 
 
+def console_colors_enabled():
+    return ( not os.getenv('NO_COLOR') and os.getenv('TERM') != 'dumb'
+            and (sys.stdout.isatty() or os.getenv('SLUNG_CONSOLE_COLOR') == '1'))
+
+
+def highlight_feedback(text):
+    if text.startswith(('[REJECT]', 'Simulation clock reset', 'Offboard handshake timed out',
+                        'Controller output stopped')) or (text.startswith('[backend]') and 'ERROR' in text):
+        color = 31
+    elif text.startswith(('Ground visual feedback', 'Task paused.', 'Landing requested',
+                          'Work is already', 'Angle task already', 'Already selected.')) or (
+            text.startswith('[backend]') and 'WARN' in text):
+        color = 33
+    elif text.startswith(('Moving to NEU ', 'Reference finished.', 'Started ', 'Takeoff complete.',
+                          'PX4 confirms disarmed.', 'Offboard feedback connected.', 'Selection updated',
+                          'Work records cleared;', 'Work cleared.',
+                          'Angle task canceled.', 'Smooth stop started;', 'Smoothly rejoining',
+                          'Angle work complete.', 'Saved work continues', 'Anti-swing OFF.')):
+        color = 32
+    else:
+        return text
+    return f'\x1b[{color}m{text}\x1b[0m'
+
+
 def highlight_status(line):
     # Apply color after wrapping so escape sequences do not affect alignment.
     label, value = line[:23], line[23:]
@@ -202,6 +226,8 @@ class Offboard(Node):
     def prompt(self):
         return f'[SLUNG:{self.phase.capitalize()} | {algorithm_label(self.estimator)} + {algorithm_label(self.controller)}] > '
     def say(self,text):
+        if console_colors_enabled():
+            text = highlight_feedback(text)
         print('\n'+text+'\n'+self.prompt(),end='',flush=True)
     def panel(self, title, *sections, color_status=False):
         width = 64
@@ -214,8 +240,7 @@ class Offboard(Node):
                     line, width=width, replace_whitespace=False, subsequent_indent=' ' * 23,
                 ) or [''])
         lines.append('=' * width)
-        if (color_status and not os.getenv('NO_COLOR') and os.getenv('TERM') != 'dumb'
-                and (sys.stdout.isatty() or os.getenv('SLUNG_CONSOLE_COLOR') == '1')):
+        if color_status and console_colors_enabled():
             lines = [highlight_status(line) for line in lines]
         self.say('\n'.join(lines) + '\n')
 

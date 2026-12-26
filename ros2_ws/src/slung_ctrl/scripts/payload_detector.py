@@ -32,6 +32,7 @@ from gz.transport13 import Node as GzNode
 CAMERA_TOPIC = "/world/UAV_slung_world/model/x500_mono_cam_down/link/camera_link/sensor/imager/image"
 PUBLISH_TOPIC = "/uav/vision/payload_pixel"
 SHOW_IMAGE_WINDOW = os.environ.get("SLUNG_SHOW_IMAGE", "1").lower() not in {"0", "false"}
+SHOW_FPS = True
 FPS_UPDATE_PERIOD = 0.1
 
 # === [ ROS Node ] ===
@@ -173,7 +174,6 @@ class BallTracker:
 
 
 def process_and_find_red(img, tracker):
-    height, width = img.shape[:2]
     pos = None
     
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
@@ -189,12 +189,15 @@ def process_and_find_red(img, tracker):
     if candidate is not None:
         cx, cy, _, ball_contours, _ = candidate
         pos = (cx, cy)
-        cv2.drawContours(img, ball_contours, -1, (0, 255, 0), 2)
-        cv2.drawMarker(img, (int(round(cx)), int(round(cy))), (255, 0, 0), cv2.MARKER_CROSS, 15, 2)
-        text = f"Pos: ({cx:.2f}, {cy:.2f})"
-        text_size = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0]
-        cv2.putText(img, text, ((width - text_size[0]) // 2, height - 15),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1, cv2.LINE_AA)
+        cv2.drawContours(img, ball_contours, -1, (0, 255, 255), 1)
+        # Blend the extra edge pixels locally for an apparent 1.5 px stroke.
+        x, y, w, h = cv2.boundingRect(np.concatenate(ball_contours))
+        x0, y0 = max(0, x - 1), max(0, y - 1)
+        roi = img[y0:y + h + 1, x0:x + w + 1]
+        thick = roi.copy()
+        cv2.drawContours(thick, ball_contours, -1, (0, 255, 255), 2, offset=(-x0, -y0))
+        cv2.addWeighted(roi, 0.5, thick, 0.5, 0, dst=roi)
+        cv2.drawMarker(img, (int(round(cx)), int(round(cy))), (255, 255, 255), cv2.MARKER_CROSS, 15, 1)
 
     return img, pos
 
@@ -236,8 +239,9 @@ def main(args=None):
                     current_fps = fps_frame_count / (current_time - fps_start_time)
                     fps_start_time, fps_frame_count = current_time, 0
                     
-                cv2.putText(processed_img, f"FPS: {current_fps:.1f}", (10, 30), 
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 1, cv2.LINE_AA)
+                if SHOW_FPS:
+                    cv2.putText(processed_img, f"FPS: {current_fps:.1f}", (10, 30),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 1, cv2.LINE_AA)
                 
                 if SHOW_IMAGE_WINDOW:
                     cv2.imshow('UAV Downward Camera', processed_img)
