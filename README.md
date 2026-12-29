@@ -14,7 +14,7 @@ A Gazebo simulation environment for UAV slung-payload operations, with vision-ba
 
 ## System Requirements
 
-| Component | Requirement |
+| Component | Version |
 | :--- | :--- |
 | Ubuntu | 22.04 |
 | ROS 2 | Humble |

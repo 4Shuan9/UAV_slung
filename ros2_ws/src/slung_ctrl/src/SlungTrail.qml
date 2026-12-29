@@ -12,9 +12,11 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: 10
         anchors.rightMargin: 8
+        spacing: 4
 
         Label {
             text: "Trail"
+            font.bold: true
             Layout.fillWidth: true
         }
 
@@ -23,7 +25,9 @@ Item {
             checkable: true
             checked: SlungTrail.showTrail
             ButtonGroup.group: trailButtons
-            Layout.preferredWidth: 58
+            leftPadding: 8
+            rightPadding: 8
+            Layout.preferredWidth: 48
             onClicked: SlungTrail.showTrail = true
         }
 
@@ -32,8 +36,18 @@ Item {
             checkable: true
             checked: !SlungTrail.showTrail
             ButtonGroup.group: trailButtons
-            Layout.preferredWidth: 58
+            leftPadding: 8
+            rightPadding: 8
+            Layout.preferredWidth: 52
             onClicked: SlungTrail.showTrail = false
+        }
+
+        Button {
+            text: "Clear"
+            leftPadding: 8
+            rightPadding: 8
+            Layout.preferredWidth: 74
+            onClicked: SlungTrail.ClearTrail()
         }
     }
 }

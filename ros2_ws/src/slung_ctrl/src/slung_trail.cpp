@@ -170,6 +170,13 @@ public:
       emit ShowTrailChanged();
   }
 
+  Q_INVOKABLE void ClearTrail()
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    trail_.clear();
+    trailDirty_ = true;
+  }
+
 signals:
   void ShowTrailChanged();
 
