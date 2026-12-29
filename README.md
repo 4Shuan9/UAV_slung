@@ -9,7 +9,7 @@ A Gazebo simulation environment for UAV slung-payload operations, with vision-ba
 <!-- Codex-generated scene-description update requested with removal of the basketball court. -->
 * **Football Court Environment:** A 105 × 68 m field, an origin helipad and an entrance 15 m ahead provide visual references for flight and trajectory tracking.
 * **Tether & Payload Dynamics:** A 1-meter tether is represented by 20 articulated segments and connected to a spherical payload.
-* **Swing-Angle Estimation:** Vision measurements and five observers: ESO, ESO_delay, PESO, EKF_2 and EKF_3.
+* **Swing-Angle Estimation:** Vision measurements and six observers: ESO, TA-ESO, DC-ESO, PESO, EKF_2 and EKF_3.
 * **Anti-Swing Control:** ADRC and PD control with figure-eight, square and setpoint references.
 
 ## System Requirements
